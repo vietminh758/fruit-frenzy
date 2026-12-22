@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <meta name="theme-color" content="#081321">
+  <title>Fruit Frenzy — Chém trái cây</title>
+  <style>
+    *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10102b;color:#fff;font-family:"Trebuchet MS","Avenir Next",ui-sans-serif,system-ui,sans-serif;touch-action:none}
+    body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 115%,#40254f 0,transparent 58%),#10102b}
+    #game{position:relative;width:min(100vw,calc(100vh * 1.55));height:min(100vh,calc(100vw / 1.55));overflow:hidden;border-radius:18px;background:linear-gradient(180deg,#10243b 0%,#122a3b 58%,#153847 100%);box-shadow:0 24px 80px #0009;isolation:isolate}
+    canvas{display:block;width:100%;height:100%;cursor:crosshair;touch-action:none}
+    .topbar{position:absolute;z-index:2;top:0;left:0;right:0;display:grid;grid-template-columns:1fr 1fr 1fr;align-items:start;padding:clamp(12px,2.4vw,26px);pointer-events:none;text-shadow:0 3px 12px #0008}
+    .brand{font-weight:900;font-size:clamp(15px,2.4vw,25px);letter-spacing:.04em}.brand span{color:#ffcc55}
+    .stats{display:flex;gap:clamp(12px,3vw,34px);text-align:right}.score-stat{text-align:center}.lives-stat{text-align:right}.stat label{display:block;color:#a8c2d0;font-size:clamp(9px,1.3vw,12px);font-weight:700;letter-spacing:.12em;text-transform:uppercase}.stat b{font-size:clamp(20px,3vw,32px);line-height:1.15}
+    .overlay{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:22px;background:linear-gradient(#07101c30,#07101ca8);transition:opacity .2s}.overlay.hidden{opacity:0;pointer-events:none}
+    .panel{width:min(420px,92%);padding:clamp(23px,5vw,42px);text-align:center;border:1px solid #ffffff24;border-radius:24px;background:linear-gradient(145deg,#172b3eef,#0d1b2bef);box-shadow:0 20px 65px #0008}
+    .icon{font-size:clamp(42px,9vw,68px);filter:drop-shadow(0 8px 8px #0005);margin-bottom:7px}.eyebrow{font-size:11px;letter-spacing:.25em;color:#70e4cb;font-weight:800}.panel h1{margin:7px 0 9px;font-size:clamp(31px,6vw,48px);line-height:1;letter-spacing:-.045em}.panel p{margin:0 auto 23px;color:#b8cbd5;line-height:1.55;font-size:14px;max-width:300px}.best{color:#ffdc79;font-size:13px;font-weight:700;margin:-8px 0 18px}.btn{border:0;border-radius:999px;padding:14px 28px;background:linear-gradient(135deg,#ffcf55,#ff8d45);color:#18202b;font-size:15px;font-weight:900;letter-spacing:.03em;cursor:pointer;box-shadow:0 8px 24px #ff9c3d40;transition:transform .15s,filter .15s}.btn:hover{transform:translateY(-2px);filter:brightness(1.07)}.btn:active{transform:scale(.97)}.hint{margin-top:17px;color:#7f9aab;font-size:11px}
+    @media(max-width:540px){#game{border-radius:0;width:100vw;height:100dvh}.topbar{padding-top:max(18px,env(safe-area-inset-top))}.stats{gap:14px}}
+  </style>
+</head>
+<body>
+  <main id="game" aria-label="Game Fruit Frenzy">
+    <canvas id="canvas"></canvas>
+    <header class="topbar"><div class="brand">🍊 FRUIT <span>FRENZY</span></div><div class="stat score-stat"><label>Điểm</label><b id="score">0</b></div><div class="stat lives-stat"><label>Mạng</label><b id="lives">❤️❤️❤️❤️❤️</b></div></header>
+    <section class="overlay" id="overlay"><div class="panel"><div class="icon" id="hero">🍉</div><div class="eyebrow">ARCADE • CHÉM TRÁI CÂY</div><h1 id="title">Sẵn sàng?</h1><p id="description">Vuốt trúng trái cây để ghi điểm. Chém trúng bom mất 1 tim; trái rơi không bị trừ tim.</p><div class="best" id="best"></div><button class="btn" id="start">BẮT ĐẦU CHƠI</button><div class="hint">Chơi bằng chuột hoặc chạm màn hình</div></div></section>
+  </main>
+  <script>
+  (()=>{
+    const canvas=document.querySelector('#canvas'),ctx=canvas.getContext('2d'),game=document.querySelector('#game');
+    const scoreEl=document.querySelector('#score'),livesEl=document.querySelector('#lives'),overlay=document.querySelector('#overlay'),startBtn=document.querySelector('#start');
+    const fruits=[['🍎','#ed4d54'],['🍊','#ff963c'],['🍋','#f4d447'],['🍉','#ff5267'],['🥝','#82c95b'],['🍑','#ff9b87'],['🍍','#f2b943'],['🍐','#b5d85a'],['🍇','#a477d5']];
+    const readBest=()=>{try{return Math.max(0,Number(localStorage.getItem('fruitFrenzyBest'))||0)}catch{return 0}};
+    let w=0,h=0,dpr=1,items=[],particles=[],trail=[],score=0,lives=5,running=false,last=0,spawn=70,combo=0,comboTimer=0,best=readBest(),pointerDown=false,lastPoint=null,shake=0,waveId=0;
+    const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+    function resize(){const r=game.getBoundingClientRect();w=r.width;h=r.height;dpr=Math.min(devicePixelRatio||1,2);canvas.width=w*dpr;canvas.height=h*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+    new ResizeObserver(resize).observe(game);resize();
+    function drawBackdrop(){
+      ctx.clearRect(0,0,w,h);
+      const sky=ctx.createLinearGradient(0,0,0,h);sky.addColorStop(0,'#151331');sky.addColorStop(.42,'#4a326a');sky.addColorStop(.7,'#d56c78');sky.addColorStop(1,'#ffb36c');ctx.fillStyle=sky;ctx.fillRect(0,0,w,h);
+      for(let i=0;i<34;i++){const x=((i*97+31)%997)/997*w,y=((i*53+17)%421)/421*h*.57;ctx.globalAlpha=.28+(i%4)*.12;ctx.fillStyle=i%3?'#fff2bf':'#bdf7ff';ctx.beginPath();ctx.arc(x,y,i%5===0?1.7:1,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;
+      const sunX=w*.5,sunY=h*.66,sunR=Math.min(w,h)*.105,glow=ctx.createRadialGradient(sunX,sunY,sunR*.3,sunX,sunY,sunR*2.2);glow.addColorStop(0,'#ffeeb0aa');glow.addColorStop(1,'#ff9a7a00');ctx.fillStyle=glow;ctx.fillRect(sunX-sunR*2.2,sunY-sunR*2.2,sunR*4.4,sunR*4.4);
+      const sun=ctx.createLinearGradient(sunX,sunY-sunR,sunX,sunY+sunR);sun.addColorStop(0,'#fff1a8');sun.addColorStop(1,'#ff9a74');ctx.fillStyle=sun;ctx.beginPath();ctx.arc(sunX,sunY,sunR,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#29244f';ctx.beginPath();ctx.moveTo(0,h*.76);ctx.quadraticCurveTo(w*.2,h*.57,w*.42,h*.76);ctx.quadraticCurveTo(w*.65,h*.91,w*.83,h*.72);ctx.quadraticCurveTo(w*.93,h*.63,w,h*.76);ctx.lineTo(w,h);ctx.lineTo(0,h);ctx.fill();
+      const ground=ctx.createLinearGradient(0,h*.78,0,h);ground.addColorStop(0,'#20334d');ground.addColorStop(1,'#101c36');ctx.fillStyle=ground;ctx.fillRect(0,h*.78,w,h*.22);
+      ctx.globalAlpha=.2;ctx.fillStyle='#ffcb89';ctx.fillRect(w*.32,h*.84,w*.36,2);ctx.globalAlpha=1;
+    }
+    function spawnWave(){const id=++waveId,count=Math.random()<.28?4:Math.floor(rand(2,4)),base=rand(w*.18,w*.82);for(let i=0;i<count;i++){const bomb=Math.random()<.22;const f=fruits[Math.floor(Math.random()*fruits.length)];const size=rand(30,42);items.push({wave:id,x:clamp(base+(i-(count-1)/2)*rand(47,68),size,w-size),y:h+size+rand(0,25),vx:rand(-2.9,2.9),vy:rand(-12.4,-9.7),r:size*.48,size,emoji:bomb?'💣':f[0],color:bomb?'#333':f[1],bomb,rot:rand(-.3,.3),vr:rand(-.055,.055),cut:false,age:0});}}
+    function burst(it){const n=it.bomb?20:13;for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),s=rand(1,5);particles.push({x:it.x,y:it.y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-1.3,life:rand(18,32),max:32,color:it.bomb?'#f5a944':it.color,size:rand(2,5)})}if(!it.bomb){score+=10+Math.min(combo,5)*2;combo++;comboTimer=48;if(combo>=3){score+=5;floating(`COMBO x${combo}!`,it.x,it.y-20,'#ffe06c')}}else{lives=Math.max(0,lives-1);shake=16;if(lives===0)finish();}updateHud()}
+    const floats=[];function floating(text,x,y,color){floats.push({text,x,y,life:42,color})}
+    function updateHud(){scoreEl.textContent=score;livesEl.textContent='❤️'.repeat(lives)+'🖤'.repeat(5-lives)}
+    function finish(){if(!running)return;running=false;pointerDown=false;if(score>best){best=score;try{localStorage.setItem('fruitFrenzyBest',String(best))}catch{}}document.querySelector('#hero').textContent='🏁';document.querySelector('#title').textContent='Hết lượt!';document.querySelector('#description').textContent=`Bạn đã ghi được ${score} điểm. Thử lại để phá kỷ lục nhé!`;document.querySelector('#best').textContent=`KỶ LỤC CỦA BẠN: ${best}`;startBtn.textContent='CHƠI LẠI';overlay.classList.remove('hidden')}
+    function start(){score=0;lives=5;items=[];particles=[];trail=[];floats.length=0;spawn=100;waveId=0;combo=0;running=true;last=performance.now();document.querySelector('#hero').textContent='🍉';document.querySelector('#title').textContent='Sẵn sàng?';document.querySelector('#best').textContent='';overlay.classList.add('hidden');updateHud()}
+    startBtn.addEventListener('click',start);
+    function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+    canvas.addEventListener('pointerdown',e=>{if(!running)return;pointerDown=true;lastPoint=point(e);trail.push({...lastPoint,life:10});canvas.setPointerCapture(e.pointerId)});
+    canvas.addEventListener('pointermove',e=>{if(!pointerDown||!running)return;const p=point(e);trail.push({...p,life:10});if(lastPoint){for(const it of items){if(it.cut)continue;const d=segDist(it.x,it.y,lastPoint.x,lastPoint.y,p.x,p.y);if(d<it.r+9){it.cut=true;burst(it);if(!running)break}}}lastPoint=p});
+    const stop=()=>{pointerDown=false;lastPoint=null};canvas.addEventListener('pointerup',stop);canvas.addEventListener('pointercancel',stop);canvas.addEventListener('pointerleave',stop);
+    function segDist(px,py,x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1,l=dx*dx+dy*dy,t=l?clamp(((px-x1)*dx+(py-y1)*dy)/l,0,1):0;return Math.hypot(px-(x1+t*dx),py-(y1+t*dy))}
+    function frame(now){
+      requestAnimationFrame(frame);
+      const dt=Math.min((now-last)/16.67,2.3);last=now;drawBackdrop();
+      if(running&&!document.hidden){
+        spawn-=dt;
+        if(spawn<=0){spawn=rand(52,72)*Math.max(.72,1-score/2800);spawnWave()}
+        if(comboTimer>0)comboTimer-=dt;else combo=0;
+        for(const it of items){
+          it.age+=dt;it.x+=it.vx*dt;it.y+=it.vy*dt;it.vy+=.24*dt;it.rot+=it.vr*dt;
+          if(!it.cut&&it.y>h+it.size){it.cut=true}
+        }
+        items=items.filter(x=>!x.cut||x.age<.1);if(items.length>45)items=items.slice(-45);
+      }
+      ctx.save();if(shake>0){ctx.translate(rand(-shake,shake),rand(-shake,shake));shake*=.84;if(shake<.3)shake=0}
+      for(const it of items){ctx.save();ctx.translate(it.x,it.y);ctx.rotate(it.rot);ctx.font=`${it.size}px "Apple Color Emoji","Segoe UI Emoji",sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor=it.bomb?'#ff633d77':it.color+'99';ctx.shadowBlur=15;ctx.fillText(it.emoji,0,0);ctx.restore()}
+      for(let i=0;i<particles.length;i++){const p=particles[i];p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=.12*dt;p.life-=dt;ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;particles=particles.filter(p=>p.life>0);
+      for(const f of floats){f.y-=.65*dt;f.life-=dt;ctx.globalAlpha=Math.min(1,f.life/15);ctx.fillStyle=f.color;ctx.font='900 20px system-ui';ctx.textAlign='center';ctx.fillText(f.text,f.x,f.y)}ctx.globalAlpha=1;for(let i=floats.length-1;i>=0;i--)if(floats[i].life<=0)floats.splice(i,1);
+      for(let i=1;i<trail.length;i++){const a=trail[i-1],b=trail[i];ctx.globalAlpha=(b.life/10)*.85;ctx.strokeStyle='#a9fff0';ctx.lineWidth=2+b.life*.8;ctx.lineCap='round';ctx.shadowColor='#82ffe0';ctx.shadowBlur=12;ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}ctx.globalAlpha=1;ctx.shadowBlur=0;trail.forEach(p=>p.life-=dt);trail=trail.filter(p=>p.life>0);ctx.restore();
+    }
+    last=performance.now();requestAnimationFrame(frame);
+  })();
+  </script>
+</body>
+</html>
